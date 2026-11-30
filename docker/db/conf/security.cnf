@@ -1,0 +1,12 @@
+# Sewing City - MySQL server hardening (copied to /etc/mysql/conf.d/)
+[mysqld]
+# No reading of client-side files with LOAD DATA LOCAL INFILE
+local_infile = OFF
+# Accounts are matched by IP address, never by a (spoofable) DNS name
+skip_name_resolve = ON
+# Block a host that keeps failing to connect (brute force, scanners)
+max_connect_errors = 100
+max_connections = 200
+# Accounts never expire on their own (the company rotates passwords itself)
+default_password_lifetime = 0
+log_error_verbosity = 2
