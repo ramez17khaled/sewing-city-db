@@ -1,0 +1,357 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sewing City</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/vendor/chart.umd.min.js"></script>
+  <script src="/static/vendor/mermaid.min.js"></script>
+</head>
+<body class="booting">
+<header class="topbar">
+  <div class="topline">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">✂</span>
+      <div>
+        <strong id="company-name">Sewing City</strong>
+        <small>Information system</small>
+      </div>
+    </div>
+    <div class="usermenu">
+      <div class="who">
+        <strong id="user-name"></strong>
+        <small><span id="user-role"></span> · <span id="app-version"></span></small>
+      </div>
+      <button class="ghost" id="btn-password" type="button">Password</button>
+      <button class="ghost" id="btn-logout" type="button">Log out</button>
+    </div>
+  </div>
+  <nav class="tabs" id="tabs">
+    <button data-tab="dashboard" class="active">Dashboard</button>
+    <button data-tab="moi">My space</button>
+    <button data-tab="factures">Invoices</button>
+    <button data-tab="commandes">Orders</button>
+    <button data-tab="catalogue">Catalogue</button>
+    <button data-tab="tiers">Customers &amp; suppliers</button>
+    <button data-tab="achats">Purchasing</button>
+    <button data-tab="stock">Stock &amp; production</button>
+    <button data-tab="rh">Employees</button>
+    <button data-tab="banque">Bank &amp; payroll</button>
+    <button data-tab="audit">Audit</button>
+    <button data-tab="explorer">DB explorer</button>
+    <button data-tab="admin">Administration</button>
+  </nav>
+</header>
+
+<main>
+  <!-- ===================== DASHBOARD ===================== -->
+  <section id="tab-dashboard" class="tab active">
+    <div class="kpis" id="kpis"></div>
+    <div class="grid two">
+      <div class="card" data-money>
+        <div class="card-head">
+          <h2>Monthly revenue</h2>
+          <div class="seg" id="ca-devise"></div>
+        </div>
+        <div class="chart"><canvas id="chart-ca"></canvas></div>
+      </div>
+      <div class="card" data-money>
+        <h2>Invoice status</h2>
+        <div class="chart"><canvas id="chart-factures"></canvas></div>
+      </div>
+      <div class="card">
+        <h2>Orders by status</h2>
+        <div class="chart"><canvas id="chart-commandes"></canvas></div>
+      </div>
+      <div class="card">
+        <h2>Best-selling products</h2>
+        <div class="chart"><canvas id="chart-top"></canvas></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== FACTURES ===================== -->
+  <section id="tab-factures" class="tab">
+    <div class="card">
+      <div class="card-head">
+        <h2>Invoices</h2>
+        <div class="seg" id="facture-filtre">
+          <button data-v="" class="on">All</button>
+          <button data-v="IMPAYEE">Unpaid</button>
+          <button data-v="PARTIELLE">Partly paid</button>
+          <button data-v="PAYEE">Paid</button>
+        </div>
+      </div>
+      <p class="hint">Click an invoice to see its details and record a payment.</p>
+      <div class="table-wrap"><table id="table-factures"></table></div>
+    </div>
+  </section>
+
+  <!-- ===================== COMMANDES ===================== -->
+  <section id="tab-commandes" class="tab">
+    <div class="pipeline" id="pipeline"></div>
+    <div class="card">
+      <div class="card-head">
+        <h2>Orders</h2>
+        <div class="actions">
+          <input type="search" id="order-search" placeholder="Search (customer, no.)…">
+          <button class="primary" id="btn-new-order" type="button" data-perm="commandes_edit">+ New order</button>
+        </div>
+      </div>
+      <p class="hint">Click an order to view it, change its status or invoice it.</p>
+      <div class="table-wrap"><table id="table-commandes"></table></div>
+    </div>
+  </section>
+
+  <!-- ===================== CATALOGUE ===================== -->
+  <section id="tab-catalogue" class="tab">
+    <div class="card">
+      <div class="card-head">
+        <h2>Product catalogue</h2>
+        <div class="actions">
+          <input type="search" id="product-search" placeholder="Search…">
+          <select id="product-category"><option value="">All categories</option></select>
+          <label class="check small"><input type="checkbox" id="product-inactive"> Inactives</label>
+          <button class="primary" id="btn-new-product" type="button" data-perm="produits_edit">+ New product</button>
+        </div>
+      </div>
+      <p class="hint" data-perm="produits_edit">Click a product to edit it. A product already ordered cannot be deleted: deactivate it.</p>
+      <div class="table-wrap"><table id="table-products"></table></div>
+    </div>
+  </section>
+
+  <!-- ===================== TIERS ===================== -->
+  <section id="tab-tiers" class="tab">
+    <div class="card">
+      <div class="card-head">
+        <h2>Customers</h2>
+        <div class="actions">
+          <input type="search" id="client-search" placeholder="Name, phone, city…">
+          <button class="primary" id="btn-new-client" type="button" data-perm="clients_edit">+ New customer</button>
+        </div>
+      </div>
+      <div class="table-wrap"><table id="table-directory"></table></div>
+    </div>
+    <div class="grid two">
+      <div class="card">
+        <h2>Customer balances</h2>
+        <div class="table-wrap"><table id="table-clients"></table></div>
+      </div>
+      <div class="card">
+        <h2>Supplier balances</h2>
+        <div class="table-wrap"><table id="table-fournisseurs"></table></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== STOCK ===================== -->
+  <!-- ===================== MON ESPACE ===================== -->
+  <section id="tab-moi" class="tab">
+    <div id="moi-body"></div>
+  </section>
+
+  <!-- ===================== EMPLOYES ===================== -->
+  <section id="tab-rh" class="tab">
+    <div class="card">
+      <div class="card-head">
+        <h2>Employees</h2>
+        <div class="actions">
+          <input type="search" id="emp-search" placeholder="Name, department, specialty…">
+          <label class="check small"><input type="checkbox" id="emp-inactive"> Anciens</label>
+          <button class="primary" id="btn-new-emp" type="button" data-perm="rh_edit">+ New employee</button>
+        </div>
+      </div>
+      <p class="hint" data-perm="rh_edit">Click an employee to edit their record (position, salary, bank account). To let them sign in, create their account in Administration and link it to their record.</p>
+      <div class="table-wrap"><table id="table-emps"></table></div>
+    </div>
+  </section>
+
+  <!-- ===================== ACHATS ===================== -->
+  <section id="tab-achats" class="tab">
+    <div class="card">
+      <div class="card-head">
+        <h2>Suppliers</h2>
+        <button class="primary" id="btn-new-frs" type="button" data-perm="achat_edit">+ New supplier</button>
+      </div>
+      <div class="table-wrap"><table id="table-frs"></table></div>
+    </div>
+    <div class="card">
+      <div class="card-head">
+        <h2>Delivery notes</h2>
+        <button class="primary" id="btn-new-bl" type="button" data-perm="achat_edit">+ Receive a delivery</button>
+      </div>
+      <p class="hint">Each supplier delivery adds raw materials to the stock. Click a delivery note to see its details.</p>
+      <div class="table-wrap"><table id="table-bl"></table></div>
+    </div>
+  </section>
+
+  <section id="tab-stock" class="tab">
+    <div class="grid two">
+      <div class="card">
+        <h2>Raw material stock</h2>
+        <div class="chart tall"><canvas id="chart-stock"></canvas></div>
+      </div>
+      <div class="card">
+        <h2>Employee productivity (pieces)</h2>
+        <div class="chart tall"><canvas id="chart-prod"></canvas></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-head">
+        <h2>Detailed stock</h2>
+        <button class="primary" id="btn-new-mat" type="button" data-perm="achat_edit">+ New material</button>
+      </div>
+      <p class="hint" data-perm="achat_edit">Click a material to change its re-order level, brand or unit.</p>
+      <div class="table-wrap"><table id="table-stock"></table></div>
+    </div>
+    <div class="card">
+      <div class="card-head">
+        <h2>Productions</h2>
+        <button class="primary" id="btn-new-prod" type="button" data-perm="production_edit">+ Record a production</button>
+      </div>
+      <div class="table-wrap"><table id="table-productions"></table></div>
+    </div>
+  </section>
+
+  <!-- ===================== BANQUE ===================== -->
+  <section id="tab-banque" class="tab">
+    <div class="card" data-perm="banque_edit">
+      <div class="card-head">
+        <h2>Operations</h2>
+        <div class="actions">
+          <button class="primary" id="btn-deposit" type="button">Deposit the cash</button>
+          <button class="primary" id="btn-salaries" type="button">Pay salaries</button>
+          <button class="primary" id="btn-pay-frs" type="button">Pay a supplier</button>
+        </div>
+      </div>
+      <p class="hint" id="caisse-summary"></p>
+    </div>
+    <div class="grid two">
+      <div class="card">
+        <h2>Movements per bank</h2>
+        <div class="table-wrap"><table id="table-soldes"></table></div>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <h2>Payroll</h2>
+          <div class="seg" id="sal-devise"></div>
+        </div>
+        <div class="chart"><canvas id="chart-salaires"></canvas></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Bank transactions</h2>
+      <div class="table-wrap"><table id="table-transactions"></table></div>
+    </div>
+  </section>
+
+  <!-- ===================== AUDIT ===================== -->
+  <section id="tab-audit" class="tab">
+    <div class="card">
+      <h2>Audit log</h2>
+      <p class="hint">Filled automatically by the triggers on payments and transactions.</p>
+      <div class="table-wrap"><table id="table-audit"></table></div>
+    </div>
+  </section>
+
+  <!-- ===================== EXPLORER ===================== -->
+  <section id="tab-explorer" class="tab">
+    <div class="explorer">
+      <aside class="card objects">
+        <input type="search" id="obj-search" placeholder="Search a table…">
+        <div class="obj-stats" id="obj-stats"></div>
+        <div id="obj-list"></div>
+      </aside>
+      <div class="explorer-main">
+        <div class="card" id="obj-info">
+          <h2>Database explorer</h2>
+          <p class="hint">Choose a table or a view on the left to see its structure, relations and data.</p>
+          <div id="schema-overview"></div>
+        </div>
+        <div class="card hidden" id="obj-relations">
+          <h2>Relations</h2>
+          <div class="relations" id="relations"></div>
+          <div class="mermaid-wrap" id="er-mini"></div>
+        </div>
+        <div class="card hidden" id="obj-structure">
+          <h2>Structure</h2>
+          <div class="table-wrap"><table id="table-structure"></table></div>
+        </div>
+        <div class="card hidden" id="obj-data">
+          <div class="card-head">
+            <h2>Data</h2>
+            <form class="filter" id="data-filter">
+              <select id="filter-col"></select>
+              <input id="filter-val" placeholder="contains…">
+              <button type="submit">Filter</button>
+              <button type="button" id="filter-reset" class="ghost">Clear</button>
+            </form>
+          </div>
+          <p class="hint">Click a header to sort · a foreign key <span class="fk-sample">underlined</span> to open the linked row.</p>
+          <div class="table-wrap"><table id="table-data"></table></div>
+          <div class="pager" id="pager"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== ADMINISTRATION ===================== -->
+  <section id="tab-admin" class="tab">
+    <div class="card">
+      <div class="card-head">
+        <h2>Users</h2>
+        <button class="primary" id="btn-new-user" type="button">+ New user</button>
+      </div>
+      <p class="hint">Each employee has their own account. A temporary password is given at creation; the employee changes it at first sign-in.</p>
+      <div class="table-wrap"><table id="table-users"></table></div>
+    </div>
+    <div class="grid two">
+      <div class="card">
+        <h2>Roles and access</h2>
+        <div class="table-wrap"><table id="table-roles"></table></div>
+      </div>
+      <div class="card">
+        <h2>Company</h2>
+        <p class="hint">Information printed on invoices.</p>
+        <form class="pay" id="company-form">
+          <label class="full">Name<input name="nom_entreprise" maxlength="50" required></label>
+          <label>Year founded<input name="annee_creation" type="number" min="1900" max="2100"></label>
+          <label>E-mail<input name="email" type="email" maxlength="50"></label>
+          <label>Phone 1<input name="phone_1" maxlength="20" required></label>
+          <label>Phone 2<input name="phone_2" maxlength="20"></label>
+          <div class="full" id="company-msg"></div>
+          <div class="full"><button type="submit">Save</button></div>
+        </form>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Reference lists</h2>
+      <p class="hint">Values offered in the forms. A value already in use cannot be deleted; the departments used by the business rules can be neither renamed nor deleted.</p>
+      <div class="ref-layout">
+        <div class="ref-types" id="ref-types"></div>
+        <div id="ref-values"></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Sign-in log</h2>
+      <p class="hint">Sign-ins, failures, locks and account changes.</p>
+      <div class="table-wrap"><table id="table-logins"></table></div>
+    </div>
+  </section>
+</main>
+
+<!-- Side panel (invoice / order detail) -->
+<div class="overlay hidden" id="overlay"></div>
+<aside class="panel hidden" id="panel" aria-live="polite">
+  <button class="close" id="panel-close" aria-label="Close">×</button>
+  <div id="panel-body"></div>
+</aside>
+
+<div class="toast hidden" id="toast"></div>
+
+<script src="/static/app.js"></script>
+<script src="/static/entry.js"></script>
+<script src="/static/more.js"></script>
+</body>
+</html>

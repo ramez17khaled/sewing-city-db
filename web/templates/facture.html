@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Invoice F-{{ f.num_facture }} · {{ entreprise.nom_entreprise or "Sewing City" }}</title>
+  <link rel="stylesheet" href="/static/print.css">
+</head>
+<body>
+<div class="toolbar no-print">
+  <button type="button" id="btn-print">Print / Save as PDF</button>
+  <span>In the print window, choose “Save as PDF” to get a file.</span>
+</div>
+
+{% for copie in copies %}
+<section class="sheet">
+  <header class="head">
+    <div>
+      <h1>{{ entreprise.nom_entreprise or "Sewing City" }}</h1>
+      {% if entreprise.adresse_complete %}<div>{{ entreprise.adresse_complete }}</div>{% endif %}
+      <div>
+        {% if entreprise.phone_1 %}Tel. {{ entreprise.phone_1 }}{% endif %}
+        {% if entreprise.phone_2 %} · {{ entreprise.phone_2 }}{% endif %}
+      </div>
+      {% if entreprise.email %}<div>{{ entreprise.email }}</div>{% endif %}
+    </div>
+    <div class="doc">
+      <div class="copy">{{ copie }}</div>
+      <h2>INVOICE</h2>
+      <table class="meta">
+        <tr><th>N°</th><td>F-{{ f.num_facture }}</td></tr>
+        <tr><th>Date</th><td>{{ f.date_facture.strftime("%d/%m/%Y") }}</td></tr>
+        <tr><th>Order</th><td>C-{{ f.num_cmd }}</td></tr>
+        <tr><th>Currency</th><td>{{ f.devise }}</td></tr>
+        {% if f.vendeur %}<tr><th>Seller</th><td>{{ f.vendeur }}</td></tr>{% endif %}
+      </table>
+    </div>
+  </header>
+
+  <div class="client">
+    <div class="label">Customer</div>
+    <strong>{{ client.nom if client else f.client }}</strong>
+    {% if client and client.adresse_complete %}<div>{{ client.adresse_complete }}</div>{% endif %}
+    {% if client and client.phone_pers %}<div>Tel. {{ client.phone_pers }}</div>{% endif %}
+    {% if client and client.email_pers %}<div>{{ client.email_pers }}</div>{% endif %}
+  </div>
+
+  <table class="lines">
+    <thead>
+      <tr><th>Product</th><th>Model</th><th>Colour</th><th class="num">Qty</th>
+          <th class="num">Unit price</th><th class="num">Amount</th></tr>
+    </thead>
+    <tbody>
+      {% for l in rows %}
+      <tr>
+        <td>{{ l.nom_prd }}</td><td>{{ l.nom_mod }}</td><td>{{ l.nom_coul }}</td>
+        <td class="num">{{ l.qte }}</td>
+        <td class="num">{{ l.prix_unitaire | money(f.devise) }}</td>
+        <td class="num">{{ l.montant_ligne | money(f.devise) }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <table class="totals">
+    <tr><th>Total</th><td>{{ f.total | money(f.devise) }}</td></tr>
+    <tr><th>Already paid</th><td>{{ f.paye | money(f.devise) }}</td></tr>
+    <tr class="due"><th>Balance due</th><td>{{ f.reste | money(f.devise) }}</td></tr>
+  </table>
+
+  {% if paiements %}
+  <div class="payments">
+    <div class="label">Payments received</div>
+    <table>
+      {% for p in paiements %}
+      <tr>
+        <td>{{ p.date_paie.strftime("%d/%m/%Y") }}</td>
+        <td>{{ {'ESPECES': 'Cash', 'CHEQUE': 'Cheque', 'VIREMENT': 'Transfer', 'CARTE': 'Card'}.get(p.mode_paie, p.mode_paie) }}</td>
+        <td class="num">{{ p.montant_paie | money(p.devise) }}</td>
+        {% if p.devise != f.devise %}<td class="num">= {{ p.montant_devise_facture | money(f.devise) }}</td>{% endif %}
+      </tr>
+      {% endfor %}
+    </table>
+  </div>
+  {% endif %}
+
+  <footer class="sign">
+    <div>Customer signature</div>
+    <div>Company stamp and signature</div>
+  </footer>
+</section>
+{% endfor %}
+
+<script src="/static/print.js"></script>
+</body>
+</html>

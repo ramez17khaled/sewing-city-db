@@ -1,0 +1,54 @@
+# Sewing City - DEVELOPMENT / EVALUATION (builds the images from this folder,
+# loads the demo data). Companies use deploy/docker-compose.yml instead.
+#
+#   docker compose up -d --build
+#   open http://localhost:5000   ->  login: admin / Demo-2026-sewing (change it at first login)
+#   docker compose down -v       # stop and delete the data
+#
+# The passwords below are PUBLIC: for local development only.
+name: sewing-city-dev
+
+services:
+  db:
+    build:
+      context: .
+      dockerfile: docker/db/Dockerfile
+    environment:
+      MYSQL_ROOT_PASSWORD: dev-root-password
+      MYSQL_ROOT_HOST: localhost
+      SC_APP_DB_PASSWORD: dev-app-password
+      SC_LOAD_SAMPLE_DATA: "1"
+      TZ: Asia/Beirut
+    security_opt:
+      - no-new-privileges:true
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_0900_ai_ci"]
+    ports:
+      - "127.0.0.1:3306:3306"
+    volumes:
+      - db_data:/var/lib/mysql
+      - ./backups:/opt/sewing-city/backups
+
+  web:
+    build: ./web
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      DB_HOST: db
+      DB_USER: sc_web
+      DB_PASSWORD: dev-app-password
+      SECRET_KEY: dev-secret-key-not-for-production
+      SC_ADMIN_LOGIN: admin
+      SC_ADMIN_PASSWORD: Demo-2026-sewing
+    ports:
+      - "127.0.0.1:5000:5000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  db_data:

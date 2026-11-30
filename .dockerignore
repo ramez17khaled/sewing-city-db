@@ -1,0 +1,9 @@
+.git
+.github
+backups
+web
+docs
+*.md
+!sql/migrations/README.md
+deploy
+.env

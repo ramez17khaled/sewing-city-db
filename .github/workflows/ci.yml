@@ -1,0 +1,131 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  MYSQL_PWD: ci-root
+  DB_HOST: 127.0.0.1
+
+jobs:
+  lint:
+    name: Lint (shell, Python, JavaScript)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # tags, to show the next release
+      - name: ShellCheck
+        run: shellcheck -x scripts/*.sh tests/*.sh && shellcheck -s bash -e SC2148,SC2154 docker/db/initdb/*.sh
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Ruff
+        run: pip install ruff==0.5.0 && ruff check web scripts/version.py
+      - name: Version files are valid
+        run: |
+          python3 scripts/version.py current
+          echo "Release that would be made from this commit:"
+          git fetch --tags --quiet 2>/dev/null || true
+          python3 scripts/version.py plan || true
+      - name: JavaScript syntax
+        run: node --check web/static/app.js && node --check web/static/login.js && node --check web/static/entry.js && node --check web/static/more.js && node --check web/static/print.js
+
+  database:
+    name: Database (install, tests, upgrade)
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: ci-root
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -pci-root"
+          --health-interval=5s --health-timeout=5s --health-retries=30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # tags, for the upgrade test
+
+      - name: Install with demo data and run the SQL tests
+        run: scripts/install.sh -H 127.0.0.1 --sample --test
+
+      - name: Example queries
+        run: mysql --protocol=TCP -h 127.0.0.1 -u root < sql/09_example_queries.sql > /dev/null
+
+      - name: install.sh refuses to drop an existing database
+        run: |
+          if scripts/install.sh -H 127.0.0.1; then echo "install.sh should have refused"; exit 1; fi
+
+      - name: Upgrade from the previous release (data must be kept)
+        run: |
+          PREV="$(git describe --tags --abbrev=0 2>/dev/null || true)"
+          if [ -n "$PREV" ] && git cat-file -e "$PREV:scripts/install.sh" 2>/dev/null; then
+            echo "Installing previous release $PREV"
+            git worktree add /tmp/previous "$PREV"
+            /tmp/previous/scripts/install.sh -H 127.0.0.1 --sample --force
+          else
+            echo "No previous release: upgrading the current installation (idempotence check)"
+            scripts/install.sh -H 127.0.0.1 --sample --force
+          fi
+          scripts/upgrade.sh -H 127.0.0.1
+          scripts/upgrade.sh -H 127.0.0.1 --no-backup   # running it twice must be harmless
+          ls -l backups/
+          mysql --protocol=TCP -h 127.0.0.1 -u root -t < tests/test_sewing_city.sql
+
+      - name: Production install (no demo data)
+        run: scripts/install.sh -H 127.0.0.1 --force --app-password ci-app-password
+
+  web:
+    name: Web interface (login, permissions, API)
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: ci-root
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -pci-root"
+          --health-interval=5s --health-timeout=5s --health-retries=30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: web/requirements-dev.txt
+      - name: Install the database and the application account
+        run: scripts/install.sh -H 127.0.0.1 --sample --app-password ci-app-password
+      - name: Python dependencies
+        run: pip install -r web/requirements-dev.txt
+      - name: Tests (run with the limited sc_web account)
+        working-directory: web
+        env:
+          DB_PORT: "3306"
+          DB_USER: sc_web
+          DB_PASSWORD: ci-app-password
+        run: python -m pytest -v
+
+  docker:
+    name: Docker images (build + smoke test)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and start (docker-compose.yml)
+        run: docker compose up -d --build --wait --wait-timeout 300
+      - name: Smoke test
+        run: tests/smoke_test.sh http://127.0.0.1:5000 admin Demo-2026-sewing
+      - name: Logs
+        if: failure()
+        run: docker compose logs

@@ -1,0 +1,20 @@
+# local MySQL data / dumps
+*.sqlite
+*.log
+dumps/
+backup/
+
+# editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# local secrets
+.env
+*.cnf
+
+# python
+.venv/
+__pycache__/
+*.pyc

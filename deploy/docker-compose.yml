@@ -1,0 +1,60 @@
+# Sewing City - PRODUCTION installation on a company server.
+# Guide complet / full guide: docs/INSTALLATION.md
+#
+#   cp .env.example .env      # then edit .env (passwords, admin account...)
+#   docker compose up -d
+#   open http://SERVER:8080   # put an HTTPS reverse proxy in front (docs/INSTALLATION.md, section 6)
+#
+# Upgrade:  set SC_VERSION in .env, then
+#   docker compose pull && docker compose up -d
+#   docker compose exec db /opt/sewing-city/scripts/upgrade.sh
+name: sewing-city
+
+services:
+  db:
+    image: ${SC_IMAGE_REGISTRY:?set SC_IMAGE_REGISTRY in .env}/sewing-city-db:${SC_VERSION:-latest}
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD in .env}
+      MYSQL_ROOT_HOST: localhost
+      SC_APP_DB_PASSWORD: ${SC_APP_DB_PASSWORD:?set SC_APP_DB_PASSWORD in .env}
+      SC_LOAD_SAMPLE_DATA: ${SC_LOAD_SAMPLE_DATA:-0}
+      TZ: ${TZ:-UTC}
+    security_opt:
+      - no-new-privileges:true
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_0900_ai_ci"]
+    # No published port: the database is only reachable by the web container.
+    volumes:
+      - db_data:/var/lib/mysql
+      - ./backups:/opt/sewing-city/backups
+
+  web:
+    image: ${SC_IMAGE_REGISTRY}/sewing-city-web:${SC_VERSION:-latest}
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      DB_HOST: db
+      DB_USER: sc_web
+      DB_PASSWORD: ${SC_APP_DB_PASSWORD}
+      SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY in .env}
+      SC_ADMIN_LOGIN: ${SC_ADMIN_LOGIN:-}
+      SC_ADMIN_PASSWORD: ${SC_ADMIN_PASSWORD:-}
+      SC_ADMIN_NAME: ${SC_ADMIN_NAME:-Administrateur}
+      SC_COOKIE_SECURE: ${SC_COOKIE_SECURE:-0}
+      SC_TRUST_PROXY: ${SC_TRUST_PROXY:-0}
+      SC_SESSION_HOURS: ${SC_SESSION_HOURS:-8}
+      TZ: ${TZ:-UTC}
+    ports:
+      - "${SC_HTTP_BIND:-0.0.0.0}:${SC_HTTP_PORT:-8080}:5000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  db_data:

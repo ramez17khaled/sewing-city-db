@@ -1,0 +1,217 @@
+name: Release
+
+# Fully automatic versioning. After every successful CI run on main:
+#   1. scripts/version.py plan looks at what changed since the last release
+#      tag. Only a change to a crucial file makes a release (sql/, web/
+#      except tests, docker/, scripts/, deploy/, docker-compose.yml,
+#      version.txt); documentation and tests alone do not.
+#   2. The version is taken from version.txt / web/_version.py (the higher
+#      of the two): if you raised it by hand, that version is released as is.
+#      Otherwise it is bumped automatically from the commit messages since the
+#      last release: "feat!:" or "BREAKING CHANGE" -> major, "feat:" -> minor,
+#      anything else -> patch.
+#   3. The workflow writes the version into version.txt, web/_version.py and
+#      sql/06_seed_reference.sql, updates CHANGELOG.md, commits
+#      "chore(release): vX.Y.Z", tags vX.Y.Z and creates the GitHub Release.
+#   4. It builds and pushes the Docker images and attaches the installation
+#      package to the release.
+#
+# Manual run (Actions > Release > Run workflow): force a release of a given
+# level, or publish an existing tag again.
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      level:
+        description: "Version bump (auto = from the commit messages)"
+        type: choice
+        options: [auto, patch, minor, major]
+        default: auto
+      force:
+        description: "Release even if no crucial file changed"
+        type: boolean
+        default: false
+      republish_tag:
+        description: "Only publish an existing tag again (e.g. v1.2.0) - leave empty for a new release"
+        required: false
+
+permissions:
+  contents: write
+  packages: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  version:
+    name: Decide and tag the version
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    outputs:
+      release: ${{ steps.result.outputs.release }}
+      tag: ${{ steps.result.outputs.tag }}
+    steps:
+      - name: Republish an existing tag
+        if: github.event_name == 'workflow_dispatch' && inputs.republish_tag != ''
+        id: republish
+        run: |
+          echo "release=true" >> "$GITHUB_OUTPUT"
+          echo "tag=${{ inputs.republish_tag }}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        if: steps.republish.outcome == 'skipped'
+        with:
+          ref: main
+          fetch-depth: 0
+          # A personal access token is only needed if main is protected
+          # against direct pushes (see CONTRIBUTING.md)
+          token: ${{ secrets.RELEASE_TOKEN || github.token }}
+
+      - name: Skip if main moved since the tested commit
+        if: steps.republish.outcome == 'skipped' && github.event_name == 'workflow_run'
+        id: fresh
+        run: |
+          if [ "$(git rev-parse HEAD)" != "${{ github.event.workflow_run.head_sha }}" ]; then
+            echo "main has newer commits: their own CI run will release them"
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Plan the release
+        if: steps.republish.outcome == 'skipped' && steps.fresh.outputs.ok != 'false'
+        id: plan
+        run: |
+          python3 scripts/version.py plan --level "${{ inputs.level || 'auto' }}" ${{ inputs.force && '--force' || '' }} | tee plan.txt
+          cat plan.txt >> "$GITHUB_OUTPUT"
+
+      - name: Write the version, changelog, commit and tag
+        if: steps.plan.outputs.release == 'true'
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+          LAST_TAG: ${{ steps.plan.outputs.last_tag }}
+        run: |
+          python3 scripts/version.py set "$VERSION"
+          python3 scripts/version.py changelog "$VERSION" "$LAST_TAG" --notes release-notes.md
+          python3 scripts/version.py check
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add version.txt web/_version.py sql/06_seed_reference.sql CHANGELOG.md
+          git commit -m "chore(release): v$VERSION [skip ci]" \
+                     -m "${{ steps.plan.outputs.reason }}"
+          git tag -a "v$VERSION" -m "Sewing City v$VERSION"
+          git push origin HEAD:main
+          git push origin "v$VERSION"
+
+      - name: Create the GitHub Release
+        if: steps.plan.outputs.release == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.plan.outputs.tag }}
+        run: gh release create "$TAG" --title "Sewing City $TAG" --notes-file release-notes.md --verify-tag
+
+      - name: Result
+        id: result
+        run: |
+          if [ "${{ steps.republish.outputs.release }}" = "true" ]; then
+            echo "release=true" >> "$GITHUB_OUTPUT"; echo "tag=${{ steps.republish.outputs.tag }}" >> "$GITHUB_OUTPUT"
+          elif [ "${{ steps.plan.outputs.release }}" = "true" ]; then
+            echo "release=true" >> "$GITHUB_OUTPUT"; echo "tag=${{ steps.plan.outputs.tag }}" >> "$GITHUB_OUTPUT"
+            echo "### Released ${{ steps.plan.outputs.tag }} (${{ steps.plan.outputs.reason }})" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "release=false" >> "$GITHUB_OUTPUT"
+            echo "### No release: ${{ steps.plan.outputs.reason || 'main moved since the tested commit' }}" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  publish:
+    name: Docker images and installation package
+    needs: version
+    if: needs.version.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ needs.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+
+      - name: Version and image names
+        id: meta
+        run: |
+          VERSION="${TAG#v}"
+          OWNER="${GITHUB_REPOSITORY_OWNER,,}"
+          {
+            echo "version=$VERSION"
+            echo "minor=$(echo "$VERSION" | cut -d. -f1-2)"
+            echo "major=$(echo "$VERSION" | cut -d. -f1)"
+            echo "registry=ghcr.io/$OWNER"
+          } >> "$GITHUB_OUTPUT"
+          python3 scripts/version.py check
+          test "$(python3 scripts/version.py current)" = "$VERSION" || { echo "version files do not match $TAG"; exit 1; }
+
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push sewing-city-db
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/db/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.version=${{ steps.meta.outputs.version }}
+          tags: |
+            ${{ steps.meta.outputs.registry }}/sewing-city-db:${{ steps.meta.outputs.version }}
+            ${{ steps.meta.outputs.registry }}/sewing-city-db:${{ steps.meta.outputs.minor }}
+            ${{ steps.meta.outputs.registry }}/sewing-city-db:${{ steps.meta.outputs.major }}
+            ${{ steps.meta.outputs.registry }}/sewing-city-db:latest
+
+      - name: Build and push sewing-city-web
+        uses: docker/build-push-action@v6
+        with:
+          context: web
+          platforms: linux/amd64,linux/arm64
+          push: true
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.version=${{ steps.meta.outputs.version }}
+          tags: |
+            ${{ steps.meta.outputs.registry }}/sewing-city-web:${{ steps.meta.outputs.version }}
+            ${{ steps.meta.outputs.registry }}/sewing-city-web:${{ steps.meta.outputs.minor }}
+            ${{ steps.meta.outputs.registry }}/sewing-city-web:${{ steps.meta.outputs.major }}
+            ${{ steps.meta.outputs.registry }}/sewing-city-web:latest
+
+      - name: Installation package
+        run: |
+          V="${{ steps.meta.outputs.version }}"
+          PKG="sewing-city-$V"
+          mkdir -p "dist/$PKG"
+          cp -r deploy/docker-compose.yml sql scripts tests version.txt LICENSE README.md CHANGELOG.md "dist/$PKG/"
+          cp docs/INSTALLATION.md docs/USER_GUIDE.md "dist/$PKG/"
+          sed -e "s#^SC_IMAGE_REGISTRY=.*#SC_IMAGE_REGISTRY=${{ steps.meta.outputs.registry }}#" \
+              -e "s#^SC_VERSION=.*#SC_VERSION=$V#" deploy/.env.example > "dist/$PKG/.env.example"
+          cd dist
+          zip -qr "$PKG.zip" "$PKG"
+          tar -czf "$PKG.tar.gz" "$PKG"
+          sha256sum "$PKG.zip" "$PKG.tar.gz" > SHA256SUMS.txt
+
+      - name: Attach to the GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          V="${{ steps.meta.outputs.version }}"
+          gh release upload "$TAG" "dist/sewing-city-$V.zip" "dist/sewing-city-$V.tar.gz" dist/SHA256SUMS.txt --clobber

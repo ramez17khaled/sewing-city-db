@@ -1,0 +1,22 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+    commit-message: { prefix: ci }
+  - package-ecosystem: pip
+    directory: /web
+    schedule: { interval: weekly }
+    commit-message: { prefix: fix, include: scope }
+  - package-ecosystem: docker
+    directory: /web
+    schedule: { interval: weekly }
+    commit-message: { prefix: fix, include: scope }
+  - package-ecosystem: docker
+    directory: /docker/db
+    schedule: { interval: weekly }
+    commit-message: { prefix: fix, include: scope }
+    ignore:
+      # stay on MySQL 8.0 (LTS line used by the product); major changes are manual
+      - dependency-name: mysql
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
