@@ -21,7 +21,7 @@ jobs:
     name: Lint (shell, Python, JavaScript)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0   # tags, to show the next release
       - name: ShellCheck
@@ -53,7 +53,7 @@ jobs:
           --health-cmd="mysqladmin ping -h localhost -pci-root"
           --health-interval=5s --health-timeout=5s --health-retries=30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0   # tags, for the upgrade test
 
@@ -99,7 +99,7 @@ jobs:
           --health-cmd="mysqladmin ping -h localhost -pci-root"
           --health-interval=5s --health-timeout=5s --health-retries=30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -121,7 +121,7 @@ jobs:
     name: Docker images (build + smoke test)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Build and start (docker-compose.yml)
         run: docker compose up -d --build --wait --wait-timeout 300
       - name: Smoke test

@@ -65,7 +65,7 @@ jobs:
           echo "release=true" >> "$GITHUB_OUTPUT"
           echo "tag=${{ inputs.republish_tag }}" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: steps.republish.outcome == 'skipped'
         with:
           ref: main
@@ -138,7 +138,7 @@ jobs:
     env:
       TAG: ${{ needs.version.outputs.tag }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ env.TAG }}
 
