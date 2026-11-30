@@ -13,6 +13,7 @@ Thumbs.db
 # local secrets
 .env
 *.cnf
+!docker/db/conf/security.cnf
 
 # python
 .venv/

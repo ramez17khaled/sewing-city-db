@@ -15,22 +15,22 @@ ok()   { echo "  OK   $*"; }
 fail() { echo "  FAIL $*"; exit 1; }
 
 echo "Smoke test of $URL"
-curl -fsS "$URL/health" | grep -q '"status":"ok"' && ok "health" || fail "health"
-curl -fsS "$URL/login" | grep -q "Sign in" && ok "login page" || fail "login page"
+if curl -fsS "$URL/health" | grep -q '"status":"ok"'; then ok "health"; else fail "health"; fi
+if curl -fsS "$URL/login" | grep -q "Sign in"; then ok "login page"; else fail "login page"; fi
 
 code="$(curl -s -o /dev/null -w '%{http_code}' "$URL/api/summary")"
-[[ "$code" == "401" ]] && ok "API refused without session (401)" || fail "API without session returned $code"
+if [[ "$code" == "401" ]]; then ok "API refused without session (401)"; else fail "API without session returned $code"; fi
 
 token="$(curl -fsS -c "$JAR" -b "$JAR" "$URL/api/auth/csrf" | sed -E 's/.*"token":"([^"]+)".*/\1/')"
-[[ -n "$token" ]] && ok "CSRF token" || fail "CSRF token"
+if [[ -n "$token" ]]; then ok "CSRF token"; else fail "CSRF token"; fi
 
 code="$(curl -s -o /dev/null -w '%{http_code}' -c "$JAR" -b "$JAR" -H 'Content-Type: application/json' \
         -d "{\"login\":\"$LOGIN\",\"password\":\"x\"}" "$URL/api/auth/login")"
-[[ "$code" == "403" ]] && ok "login without CSRF token refused (403)" || fail "login without CSRF returned $code"
+if [[ "$code" == "403" ]]; then ok "login without CSRF token refused (403)"; else fail "login without CSRF returned $code"; fi
 
 body="$(curl -s -c "$JAR" -b "$JAR" -H 'Content-Type: application/json' -H "X-CSRF-Token: $token" \
         -d "$(printf '{"login":"%s","password":"%s"}' "$LOGIN" "$PASSWORD")" "$URL/api/auth/login")"
-echo "$body" | grep -q '"login":"'"$LOGIN"'"' && ok "login as $LOGIN" || fail "login: $body"
+if echo "$body" | grep -q '"login":"'"$LOGIN"'"'; then ok "login as $LOGIN"; else fail "login: $body"; fi
 
-curl -fsS -b "$JAR" "$URL/api/me" | grep -q '"sections"' && ok "session (/api/me)" || fail "session"
+if curl -fsS -b "$JAR" "$URL/api/me" | grep -q '"sections"'; then ok "session (/api/me)"; else fail "session"; fi
 echo "All smoke tests passed."
