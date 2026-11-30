@@ -165,7 +165,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build and push sewing-city-db
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: docker/db/Dockerfile
@@ -181,7 +181,7 @@ jobs:
             ${{ steps.meta.outputs.registry }}/sewing-city-db:latest
 
       - name: Build and push sewing-city-web
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: web
           platforms: linux/amd64,linux/arm64
