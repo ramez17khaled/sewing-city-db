@@ -26,7 +26,7 @@ jobs:
           fetch-depth: 0   # tags, to show the next release
       - name: ShellCheck
         run: shellcheck -x scripts/*.sh tests/*.sh && shellcheck -s bash -e SC2148,SC2154 docker/db/initdb/*.sh
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Ruff
@@ -100,7 +100,7 @@ jobs:
           --health-interval=5s --health-timeout=5s --health-retries=30
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
